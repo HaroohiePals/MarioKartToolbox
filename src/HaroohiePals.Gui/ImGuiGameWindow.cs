@@ -12,6 +12,7 @@ using SixLabors.ImageSharp.PixelFormats;
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using ErrorCode = OpenTK.Windowing.GraphicsLibraryFramework.ErrorCode;
 using Image = OpenTK.Windowing.Common.Input.Image;
 
 namespace HaroohiePals.Gui;
@@ -28,6 +29,25 @@ public abstract class ImGuiGameWindow(ImGuiGameWindowSettings settings) : GameWi
 {
     private static readonly Color4 ClearColor = new Color4(0, 32, 48, 255);
     private ImGuiController? _controller;
+    private ImGuiMouseCursor? _lastImGuiCursor;
+
+    static ImGuiGameWindow()
+    {
+        GLFWProvider.SetErrorCallback(OnGlfwError);
+    }
+
+    private static void OnGlfwError(ErrorCode error, string description)
+    {
+        // Ignore cursor initialization errors
+        // ReSharper disable once InvertIf
+        if (description.Contains("Wayland: Failed to create standard cursor", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine($"[GLFW] {error}: {description}");
+            return;
+        }
+
+        throw new GLFWException(description, error);
+    }
 
     protected ImGuiGameWindow() : this(ImGuiGameWindowSettings.Default) { }
 
@@ -44,7 +64,7 @@ public abstract class ImGuiGameWindow(ImGuiGameWindowSettings settings) : GameWi
             currentMonitorScaleX = currentMonitorScaleY = 1f;
         }
 
-        _controller = new ImGuiController(FramebufferSize.X, FramebufferSize.Y, 
+        _controller = new ImGuiController(FramebufferSize.X, FramebufferSize.Y,
             currentMonitorScaleX, currentMonitorScaleY, settings);
 
         ImGuiThemeManager.Init();
@@ -96,11 +116,11 @@ public abstract class ImGuiGameWindow(ImGuiGameWindowSettings settings) : GameWi
         // (like .desktop files on Linux).
         if (IsPlatformWayland())
             return;
-        
+
         // Similarly to Wayland, macOS doesn't allow clients to set window icons
         if (IsPlatformMacOs())
             return;
-        
+
         Icon = new WindowIcon(iconFiles.Select(GetImage).ToArray());
     }
 
@@ -164,7 +184,12 @@ public abstract class ImGuiGameWindow(ImGuiGameWindowSettings settings) : GameWi
 
     private void SetCursor()
     {
-        Cursor = ImGui.GetMouseCursor() switch
+        var imGuiCursor = ImGui.GetMouseCursor();
+        if (_lastImGuiCursor == imGuiCursor)
+            return;
+
+        _lastImGuiCursor = imGuiCursor;
+        Cursor = imGuiCursor switch
         {
             ImGuiMouseCursor.None => MouseCursor.Empty,
             ImGuiMouseCursor.Arrow => MouseCursor.Default,
